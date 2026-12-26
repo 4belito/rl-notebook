@@ -12,11 +12,9 @@ import numpy.typing as npt
 from matplotlib.animation import FuncAnimation
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
-from matplotlib.patches import Circle, FancyArrowPatch
 
 FloatArray = npt.NDArray[np.float64]
 IntArray = npt.NDArray[np.int64]
-Point = tuple[float, float]
 
 STATES = ("Cool", "Warm", "Overheated")
 ACTIONS = ("slow", "fast")
@@ -39,18 +37,6 @@ R: FloatArray = np.array([[1.0, 2.0], [1.0, -10.0], [0.0, 0.0]])
 UNIFORM: FloatArray = np.full((3, 2), 1 / 2)
 
 STATE_COLORS = ("#4C9BE8", "#F28E2B", "#4D4D4D")
-ACTION_COLORS = ("#2CA02C", "#D62728")
-
-_STATE_XY: tuple[Point, ...] = ((0.0, 0.0), (4.0, 0.0), (8.0, 0.0))
-_STATE_RADIUS = 0.6
-_ACTION_RADIUS = 0.12
-# (s, a) -> position of the action node and offset of its label
-_ACTION_XY: dict[tuple[int, int], tuple[Point, Point]] = {
-    (COOL, SLOW): ((-2.0, 0.0), (-0.3, 0.0)),
-    (COOL, FAST): ((2.0, 1.5), (0.0, 0.4)),
-    (WARM, SLOW): ((2.0, -1.5), (0.0, -0.4)),
-    (WARM, FAST): ((6.0, 0.0), (0.0, 0.4)),
-}
 
 
 def deterministic_policy(cool: int, warm: int) -> FloatArray:
@@ -88,55 +74,6 @@ def sample_episode(pi: FloatArray, n_steps: int, rng: np.random.Generator, s0: i
         rewards.append(R[s, a])
         states.append(_sample(K[s, a], u_state))
     return Episode(np.array(states, dtype=np.int64), np.array(actions, dtype=np.int64), np.array(rewards))
-
-
-def _arrow(
-    ax: Axes, start: Point, end: Point, r_start: float, r_end: float, color: str, alpha: float, label: str = ""
-) -> None:
-    """Curved arrow between two nodes of radius `r_start` and `r_end`, with an optional label at its middle."""
-    rad = 0.25
-    a, b = np.array(start), np.array(end)
-    u = (b - a) / np.linalg.norm(b - a)
-    a, b = a + r_start * u, b - r_end * u
-    ax.add_patch(
-        FancyArrowPatch(
-            tuple(a), tuple(b), connectionstyle=f"arc3,rad={rad}", arrowstyle="-|>", mutation_scale=14,
-            shrinkA=0, shrinkB=0, color=color, alpha=alpha, lw=1.6,
-        )
-    )
-    if label:
-        normal = np.array([u[1], -u[0]])
-        x, y = (a + b) / 2 + (rad / 2 * np.linalg.norm(b - a) + 0.22) * normal
-        ax.text(x, y, label, ha="center", va="center", fontsize=10, alpha=alpha)
-
-
-def draw_diagram(pi: FloatArray | None = None, ax: Axes | None = None) -> Axes:
-    """Transition diagram: states (big circles), actions (small circles, with reward) and K(s'|s,a) on the arrows.
-
-    If `pi` is given, each action is faded according to pi(a|s).
-    """
-    if ax is None:
-        _, ax = plt.subplots(figsize=(9, 4.2))
-    for (s, a), (xy, label_offset) in _ACTION_XY.items():
-        alpha = 1.0 if pi is None else 0.15 + 0.85 * float(pi[s, a])
-        color = ACTION_COLORS[a]
-        _arrow(ax, _STATE_XY[s], xy, _STATE_RADIUS, _ACTION_RADIUS, color, alpha)
-        for s_next in np.flatnonzero(K[s, a]):
-            _arrow(ax, xy, _STATE_XY[s_next], _ACTION_RADIUS, _STATE_RADIUS, color, alpha, f"{K[s, a, s_next]:g}")
-        ax.add_patch(Circle(xy, _ACTION_RADIUS, color=color, alpha=alpha))
-        ax.text(
-            xy[0] + label_offset[0], xy[1] + label_offset[1], f"{ACTIONS[a]}\n$r={R[s, a]:+g}$",
-            ha="right" if label_offset[0] < 0 else "center", va="center", color=color, alpha=alpha, fontsize=10,
-        )
-    for s, xy in enumerate(_STATE_XY):
-        ax.add_patch(Circle(xy, _STATE_RADIUS, facecolor=STATE_COLORS[s], edgecolor="black", lw=1.2, zorder=3))
-        ax.text(*xy, STATES[s].replace("Over", "Over-\n"), ha="center", va="center", color="white",
-                fontsize=10, fontweight="bold", zorder=4)
-    ax.set_xlim(-3.6, 9.0)
-    ax.set_ylim(-2.4, 2.4)
-    ax.set_aspect("equal")
-    ax.axis("off")
-    return ax
 
 
 def _distance(episode: Episode) -> FloatArray:
